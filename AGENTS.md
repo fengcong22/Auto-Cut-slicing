@@ -44,7 +44,9 @@ Develop on `codex/*`, `feature/*` or `fix/*` branches. It is not an Auto-Cut Lit
 - Do not hot-patch installed runtimes. Initial bridge supports a verified clean source checkout
   only; packaged runtime support requires its deployment/inventory validation.
 - Keep source media, credentials, machine paths, caches, test outputs and generated drafts under
-  ignored directories. Local dependency paths live in `.local/config.json`.
+  ignored directories. Local dependency paths live in `.local/config.json`. Reclaim generated
+  caches with `auto-cut-slicing clean --root <dir>` (dry-run unless `--apply`) and development
+  leftovers with `scripts/clean_local.py`; both only touch whitelisted names.
 - Drafts are the default product. MP4 rendering is an explicit optional output.
 - Validate saved root and active timeline segment ranges, audio synchronization, exact markers,
   duration, complete local materials and edit receipts. Never claim target-open or spoken-audio

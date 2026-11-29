@@ -14,6 +14,12 @@ class JsonArgumentParser(argparse.ArgumentParser):
         raise SlicingError(message)
 
 
+def _cleanup_scopes() -> dict:
+    from .cleanup import SCOPES
+
+    return SCOPES
+
+
 def parser() -> argparse.ArgumentParser:
     root = JsonArgumentParser(
         prog="auto-cut-slicing", description="视频切片、拼接、删词和删段落"
@@ -24,6 +30,23 @@ def parser() -> argparse.ArgumentParser:
     configure.add_argument("--upstream-python", type=Path)
     doctor = commands.add_parser("doctor", help="检查 FFmpeg 和锁定的源码依赖")
     doctor.add_argument("--config", type=Path)
+    clean = commands.add_parser(
+        "clean", help="列出或删除本工具写出的缓存和中断残留（默认只列出）"
+    )
+    clean.add_argument(
+        "--root", required=True, action="append", type=Path,
+        help="可重复；只清理显式给出的目录，从不推测根目录",
+    )
+    clean.add_argument(
+        "--scope", action="append", choices=sorted(_cleanup_scopes()),
+        help="可重复；默认全部范围",
+    )
+    clean.add_argument(
+        "--older-than-days", type=float, default=0,
+        help="只处理最近 N 天未改动的条目；默认 0 表示全部",
+    )
+    clean.add_argument("--max-depth", type=int, default=3, help="目录内的递归深度，默认 3")
+    clean.add_argument("--apply", action="store_true", help="真正删除；不加时只输出候选清单")
     transcribe = commands.add_parser(
         "transcribe", help="调用现有火山词级 ASR，生成源文件绑定的时间戳"
     )
@@ -173,6 +196,16 @@ def dispatch(args) -> dict:
 
         return run_qa(EditContext(args.context), args.intent, args.plan, args.output_id,
                       args.video, args.video_asr, args.report)
+    if args.command == "clean":
+        from .cleanup import SCOPES, clean
+
+        return clean(
+            roots=args.root,
+            scopes=args.scope or list(SCOPES),
+            older_than_days=args.older_than_days,
+            max_depth=args.max_depth,
+            apply=args.apply,
+        )
     if args.command == "configure":
         from .upstream import load_config, validate_upstream
 

@@ -92,6 +92,8 @@ python -m auto_cut_slicing run examples/taskboard-request.json --result tmp/task
 ```powershell
 python -m auto_cut_slicing configure --upstream-root C:\path\to\Auto-cut-lite-src --upstream-python C:\path\to\python.exe
 python -m auto_cut_slicing doctor
+python -m auto_cut_slicing clean --root tmp/evidence
+python -m auto_cut_slicing clean --root tmp/evidence --scope frametimes --older-than-days 30 --apply
 python -m auto_cut_slicing transcribe tmp/input/talk.mp4 --output tmp/input/talk.words.json
 python -m auto_cut_slicing plan examples/slicing-job.json --output tmp/plan.json
 python -m auto_cut_slicing draft examples/slicing-job.json --drafts-root output/drafts --receipt tmp/draft-receipt.json
