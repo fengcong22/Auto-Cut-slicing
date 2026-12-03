@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .alignment import load_alignment, parse_time_us
 from .errors import SlicingError, VisualSpeechSyncError
-from .instructions import parse_instruction
+from .instructions import parse_instruction, written_end_precision_us
 from .io import file_sha256, read_json, write_json, write_new_json
 from .media import describe_source
 from .planner import compile_job
@@ -815,11 +815,15 @@ def _covered_words(alignment, start_us, end_us):
             if row['start_us'] < end_us and row['end_us'] > start_us]
 
 
-def _same_cut(left, right, alignment):
-    """The two readings cut the same material. A boundary may sit anywhere in the silence around the
-    words it covers: the fixed patterns place a written time on the clock, while the AI places it on
-    word timing, so one end can cover a few hundred milliseconds of the same pause. A word starting
-    between the two boundaries means they are different cuts, however small the difference."""
+def _same_cut(left, right, alignment, written_end_precision_us=0):
+    """The fixed-pattern reading ``left`` and the AI reading ``right`` cut the same material.
+
+    A boundary may sit anywhere in the silence around the words it covers: the fixed patterns place
+    a written time on the clock, while the AI places it on word timing, so one end can cover a few
+    hundred milliseconds of the same pause. A word starting between the two boundaries means they
+    are different cuts, however small the difference, unless it starts within the precision the
+    user wrote the end time in: ``3:09`` names the whole second 189.0-190.0 s, so a word starting
+    at 189.13 s is still inside the requested range, not material the AI added."""
     if left['duration_us'] == right['duration_us']:
         return True
     if not alignment or len(left['segments']) != 1 or len(right['segments']) != 1:
@@ -830,7 +834,9 @@ def _same_cut(left, right, alignment):
     left_end = first['source_start_us'] + first['duration_us']
     right_end = second['source_start_us'] + second['duration_us']
     lower, upper = min(left_end, right_end), max(left_end, right_end)
+    written_upper = left_end + written_end_precision_us
     return not any(lower <= row['start_us'] < upper
+                   and not left_end <= row['start_us'] < written_upper
                    for row in alignment.get('words', [])
                    if isinstance(row.get('start_us'), int))
 
@@ -850,7 +856,8 @@ def _cross_check_rule(input_data, paths, descriptor, alignment_path, output):
     rule_output, output = rule['outputs'][0], output
     alignment = load_alignment(alignment_path, descriptor) if alignment_path else None
     if (_edit_signature(rule_output) != _edit_signature(output)
-            and not (_same_cut(rule_output, output, alignment)
+            and not (_same_cut(rule_output, output, alignment,
+                               written_end_precision_us(input_data['instructions'][0]['raw_text']) or 0)
                      and _edit_signature(rule_output)['effects'] == _edit_signature(output)['effects'])):
         raise VmError('INTENT_RULE_MISMATCH', 'Intent and fixed-pattern edits differ', blockers=[{
             'code': 'INTENT_RULE_MISMATCH',
