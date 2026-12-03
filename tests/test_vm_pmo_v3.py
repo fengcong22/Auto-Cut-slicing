@@ -325,6 +325,33 @@ def test_rule_parser_boundary_inside_silence_agrees(v3):
     assert not vm_pmo._same_cut(_segment(200_000, 5_600_000), _segment(0, 5_600_000), alignment)
 
 
+def test_rule_parser_written_second_is_not_a_difference(v3):
+    """A whole-second end like ``0:04`` names 4.0-5.0 s. The fixed patterns cut on 4.000 s, mid-word;
+    the AI keeps the word that starts inside that second. Both honour the written range."""
+    analyze(v3)
+    alignment = vm_pmo.load_alignment(v3["run_dir"] / "alignment.words.json", v3["descriptor"])
+    # Written "0:04": the fixed patterns cut on 4.000 s; the AI keeps "结果" (4.0-4.4 s), which
+    # starts inside that second, and stops in the pause before "最后" (4.90 s).
+    assert vm_pmo._same_cut(_segment(0, 4_000_000), _segment(0, 4_600_000), alignment, 1_000_000)
+    # Without the written precision the same pair is a different cut.
+    assert not vm_pmo._same_cut(_segment(0, 4_000_000), _segment(0, 4_600_000), alignment)
+    # "总结" starts at 5.20 s, after the written second, so running on to 5.60 s cuts more.
+    assert not vm_pmo._same_cut(_segment(0, 4_000_000), _segment(0, 5_600_000), alignment, 1_000_000)
+    # Written as 0:04.5 the end is a tenth: "最后" at 4.90 s lies outside it.
+    assert not vm_pmo._same_cut(_segment(0, 4_500_000), _segment(0, 5_000_000), alignment, 100_000)
+
+
+def test_written_end_precision():
+    from auto_cut_slicing.instructions import written_end_precision_us
+    assert written_end_precision_us("0:00-3:09") == 1_000_000
+    assert written_end_precision_us("０:００－３:０９") == 1_000_000
+    assert written_end_precision_us("0:00-0:05.60") == 10_000
+    assert written_end_precision_us("0:00-0:05.6") == 100_000
+    assert written_end_precision_us("0:00-结束") is None
+    assert written_end_precision_us("0:00-0:10;0:20-0:30") is None
+    assert written_end_precision_us("剪掉“总结”") is None
+
+
 def test_render_rejects_intent_changed_after_planning(v3):
     analyze(v3)
     write_intent(v3, intent(v3))

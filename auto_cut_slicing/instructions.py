@@ -199,3 +199,21 @@ def parse_instruction(
                 clip[group] = [item]
         clips.append(clip)
     return clips
+
+
+def written_end_precision_us(text: str) -> int | None:
+    """How finely a single written range states its end: ``3:09`` names a whole second, ``3:09.5``
+    a tenth. ``None`` when the text is not one plain range or ends at the source end."""
+    if not isinstance(text, str):
+        return None
+    try:
+        parts = _parts(_normalize_structure(text).strip())
+    except SlicingError:
+        return None
+    match = _RANGE.fullmatch(parts[0]) if len(parts) == 1 else None
+    if match is None or match["end"] in {"结束", "结尾", "源结束"}:
+        return None
+    _, dot, fraction = match["end"].translate(_STRUCTURAL).strip().partition(".")
+    if not dot:
+        return 1_000_000
+    return 10 ** (6 - len(fraction)) if len(fraction) < 6 else 1
