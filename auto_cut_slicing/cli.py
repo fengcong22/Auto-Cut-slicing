@@ -1,4 +1,4 @@
-"""CLI for the independent slicing workflow; no upstream workflow dispatch."""
+"""CLI for the independent slicing workflow backed by the vendored runtime."""
 
 import argparse
 import json
@@ -19,10 +19,7 @@ def parser() -> argparse.ArgumentParser:
         prog="auto-cut-slicing", description="视频切片、拼接、删词和删段落"
     )
     commands = root.add_subparsers(dest="command", required=True)
-    configure = commands.add_parser("configure", help="保存本机 Auto-Cut Lite 源码依赖位置")
-    configure.add_argument("--upstream-root", required=True, type=Path)
-    configure.add_argument("--upstream-python", type=Path)
-    doctor = commands.add_parser("doctor", help="检查 FFmpeg 和锁定的源码依赖")
+    doctor = commands.add_parser("doctor", help="检查 FFmpeg 和内嵌运行时的完整性")
     doctor.add_argument("--config", type=Path)
     transcribe = commands.add_parser(
         "transcribe", help="调用现有火山词级 ASR，生成源文件绑定的时间戳"
@@ -30,7 +27,6 @@ def parser() -> argparse.ArgumentParser:
     transcribe.add_argument("source", type=Path)
     transcribe.add_argument("--output", required=True, type=Path)
     transcribe.add_argument("--env", type=Path)
-    transcribe.add_argument("--config", type=Path)
     plan = commands.add_parser("plan", help="校验任务并编译确定性的压缩时间轴")
     plan.add_argument("job", type=Path)
     plan.add_argument("--output", required=True, type=Path)
@@ -38,7 +34,6 @@ def parser() -> argparse.ArgumentParser:
     draft.add_argument("job", type=Path)
     draft.add_argument("--drafts-root", required=True, type=Path)
     draft.add_argument("--output-id", action="append", help="可重复；默认生成任务内所有输出")
-    draft.add_argument("--config", type=Path)
     draft.add_argument("--receipt", type=Path)
     render = commands.add_parser("render", help="明确导出 MP4（草稿之外的可选输出）")
     render.add_argument("job", type=Path)
@@ -173,40 +168,22 @@ def dispatch(args) -> dict:
 
         return run_qa(EditContext(args.context), args.intent, args.plan, args.output_id,
                       args.video, args.video_asr, args.report)
-    if args.command == "configure":
-        from .upstream import load_config, validate_upstream
-
-        config = {"upstream_root": str(args.upstream_root.resolve())}
-        if args.upstream_python:
-            config["upstream_python"] = str(args.upstream_python.resolve())
-        # Resolve defaults without loading another machine's saved configuration.
-        import tempfile
-
-        with tempfile.TemporaryDirectory(prefix="slicing-config-") as temporary:
-            path = write_json(Path(temporary) / "config.json", config)
-            config = load_config(path)
-        receipt = validate_upstream(config)
-        destination = Path(__file__).resolve().parents[1] / ".local" / "config.json"
-        write_json(destination, config)
-        return {"ok": True, "config_path": str(destination), "dependency": receipt}
     if args.command == "doctor":
         from .media import find_tool
-        from .upstream import load_config, validate_upstream
+        from .runtime import verify_runtime
 
         return {
             "ok": True,
             "ffmpeg": find_tool("ffmpeg"),
             "ffprobe": find_tool("ffprobe"),
-            "dependency": validate_upstream(load_config(args.config)),
+            "runtime": verify_runtime(args.config),
         }
     if args.command == "transcribe":
-        from .upstream import load_config, transcribe_source
+        from .runtime import transcribe_source
 
         if args.output.exists():
             raise SlicingError(f"Refusing to overwrite: {args.output}")
-        return transcribe_source(
-            args.source, args.output, config=load_config(args.config), env_path=args.env
-        )
+        return transcribe_source(args.source, args.output, env_path=args.env)
 
     if args.command == "plan" and args.output.exists():
         raise SlicingError(f"Refusing to overwrite: {args.output}")
@@ -232,7 +209,6 @@ def dispatch(args) -> dict:
         }
     if args.command == "draft":
         from .drafts import write_draft
-        from .upstream import load_config
 
         selected = args.output_id or [row["id"] for row in plan["outputs"]]
         available = {row["id"] for row in plan["outputs"]}
@@ -246,7 +222,6 @@ def dispatch(args) -> dict:
                 raise SlicingError(f"Draft already exists: {row['name']}")
             if args.receipt and args.receipt.resolve().is_relative_to(destination):
                 raise SlicingError("Batch receipt must be outside generated draft directories")
-        config = load_config(args.config)
         receipt = {
             "ok": False,
             "status": "in_progress",
@@ -259,7 +234,7 @@ def dispatch(args) -> dict:
         try:
             for row in chosen:
                 receipt["drafts"].append(
-                    write_draft(plan, row["id"], args.drafts_root, config=config)
+                    write_draft(plan, row["id"], args.drafts_root)
                 )
                 if args.receipt:
                     write_json(args.receipt, receipt)

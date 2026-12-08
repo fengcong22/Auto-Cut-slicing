@@ -1,6 +1,5 @@
 """Real-media integration smoke with explicit synthetic ASR, never a service acceptance claim."""
 
-import argparse
 import json
 import subprocess
 import sys
@@ -14,13 +13,9 @@ from auto_cut_slicing.io import file_sha256, write_json
 from auto_cut_slicing.media import find_tool
 from auto_cut_slicing.planner import compile_job
 from auto_cut_slicing.render import render_output
-from auto_cut_slicing.upstream import load_config
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path)
-    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     (root / "tmp").mkdir(exist_ok=True)
     temporary = Path(tempfile.mkdtemp(prefix="slicing-smoke-", dir=root / "tmp"))
@@ -162,10 +157,9 @@ def main() -> None:
     plan = compile_job(job)
     assert [row["duration_us"] for row in plan["outputs"]] == [4_000_000, 4_000_000, 2_000_000]
     assert len(plan["outputs"][0]["segments"]) == 3
-    config = load_config(args.config)
     receipts = []
     for output in plan["outputs"]:
-        receipts.append(write_draft(plan, output["id"], temporary / "drafts", config=config))
+        receipts.append(write_draft(plan, output["id"], temporary / "drafts"))
     render = render_output(plan, "slice", temporary / "slice.mp4")
     result = {
         "ok": True,

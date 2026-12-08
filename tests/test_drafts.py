@@ -1,7 +1,6 @@
 import copy
 import json
 import struct
-import subprocess
 import sys
 import types
 import wave
@@ -12,7 +11,6 @@ import pytest
 from auto_cut_slicing.drafts import validate_saved_draft, write_draft
 from auto_cut_slicing.errors import SlicingError
 from auto_cut_slicing.io import file_sha256, json_sha256, read_json, write_json
-from auto_cut_slicing.upstream import validate_upstream
 
 
 @pytest.fixture
@@ -243,7 +241,7 @@ def test_draft_rejects_mp4_effects_before_creating_directory_or_loading_runtime(
     }]
     monkeypatch.setattr("auto_cut_slicing.media.verify_sources", lambda plan: None)
     monkeypatch.setattr(
-        "auto_cut_slicing.drafts.load_config", lambda: pytest.fail("runtime must not load")
+        "auto_cut_slicing.drafts.run_worker", lambda *args: pytest.fail("runtime must not load")
     )
     destination = root.parent / "no-side-effects"
     with pytest.raises(SlicingError, match="MP4-only effects"):
@@ -251,34 +249,24 @@ def test_draft_rejects_mp4_effects_before_creating_directory_or_loading_runtime(
     assert not destination.exists()
 
 
-def test_dependency_checks_identity_before_revision_and_source_cleanliness(tmp_path, monkeypatch):
-    from auto_cut_slicing import upstream
+def test_runtime_verification_rejects_a_missing_vendored_runtime(tmp_path):
+    from auto_cut_slicing import runtime
 
-    lock = read_json(upstream.REPOSITORY_ROOT / "auto-cut-dependency.lock.json")
-    calls = []
+    config = write_json(
+        tmp_path / "config.json", {"runtime_root": str(tmp_path / "absent-runtime")}
+    )
+    with pytest.raises(SlicingError, match="Vendored runtime is missing"):
+        runtime.verify_runtime(config)
 
-    def fake_run(command, root):
-        calls.append(command)
-        if len(calls) == 1:
-            result = json.dumps(
-                {
-                    "ok": True,
-                    "repository": "auto-cut-lite",
-                    "primary_branch": "main",
-                    "workflow_mode": "lite",
-                    "branch": "main",
-                }
-            )
-        elif command[1:3] == ["rev-parse", "HEAD"]:
-            result = lock["revision"]
-        else:
-            result = ""
-        return subprocess.CompletedProcess(command, 0, result, "")
 
-    monkeypatch.setattr(upstream, "_run", fake_run)
-    result = validate_upstream({"upstream_root": str(tmp_path), "upstream_python": "python"})
-    assert calls[0][-1] == "scripts/assert_lite_workspace.py"
-    assert result["revision"] == lock["revision"]
+def test_vendored_runtime_is_complete_and_pins_its_source():
+    from auto_cut_slicing import runtime
+
+    receipt = runtime.verify_runtime()
+    assert receipt["status"] == "pass"
+    assert receipt["mode"] == "vendored"
+    assert len(receipt["revision"]) == 40
+    assert receipt["runtime_root"] == str(runtime.REPOSITORY_ROOT / "vendor" / "auto-cut-lite")
 
 
 def test_output_plan_cannot_bypass_contiguous_target_gate(saved_draft):

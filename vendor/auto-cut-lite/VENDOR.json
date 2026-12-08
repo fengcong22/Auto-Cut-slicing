@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
   "repository": "auto-cut-lite",
-  "mode": "source_checkout",
+  "mode": "vendored",
   "revision": "44d137dcdeded2421ec8d12ec5e6d145efa784d7",
-  "primary_branch": "main",
+  "vendored_at": "2026-12-08",
+  "source_url": "https://github.com/fengcong22/auto-cut-lite",
   "interfaces": [
     "scripts/jy_wrapper.py",
     "scripts/core",

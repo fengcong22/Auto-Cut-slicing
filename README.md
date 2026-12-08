@@ -41,9 +41,10 @@ python -m venv .venv
 
 在 Taskboard「新增 Auto-Cut 包」中选择本仓库目录后，点击「验证并读取」可读取
 [包身份](.codex-plugin/plugin.json) 和 [工作流声明](PACKAGE-MANIFEST.json)，识别为
-`auto-cut-slicing` 版本 `0.3.0`、`vm_pmo_review_video` 配置模板 v1 / 执行协议 v2，并保存配置草稿。
-声明不包含嵌入运行时，运行核心版本为空；Taskboard 使用自身的本机 VM runtime 调用该包，审核启用还会校验
-v2 contract、固定 driver、Python 路径和实时 Base 字段。包声明本身不授予执行资格，必须通过 Taskboard 的受控
+`auto-cut-slicing` 版本 `0.3.0`、`vm_pmo_review_video` 配置模板 v1 / 执行协议 v3，并保存配置草稿。
+包声明未声明独立的 `embedded_runtime` 字段，Taskboard 侧运行核版本为空；剪辑运行时随源码内嵌在
+`vendor/auto-cut-lite/`。Taskboard 使用自身的本机 VM runtime 调用该包，审核启用还会校验
+v3 contract、固定 driver、Python 路径和实时 Base 字段。包声明本身不授予执行资格，必须通过 Taskboard 的受控
 Bridge 登记、自动执行策略和配置激活。包声明中的版本需与 `pyproject.toml` 和 Python 包版本同步。
 
 按 [Taskboard 契约](docs/taskboard-contract.md) 填写本地请求，参考
@@ -94,7 +95,6 @@ python -m auto_cut_slicing run examples/taskboard-request.json --result tmp/task
 静音与定格属于 MP4 专用效果，草稿入口会明确拒绝。
 
 ```powershell
-python -m auto_cut_slicing configure --upstream-root C:\path\to\Auto-cut-lite-src --upstream-python C:\path\to\python.exe
 python -m auto_cut_slicing doctor
 python -m auto_cut_slicing transcribe tmp/input/talk.mp4 --output tmp/input/talk.words.json
 python -m auto_cut_slicing plan examples/slicing-job.json --output tmp/plan.json
@@ -102,8 +102,10 @@ python -m auto_cut_slicing draft examples/slicing-job.json --drafts-root output/
 python -m auto_cut_slicing render examples/slicing-job.json --output-id montage --output output/montage.mp4
 ```
 
-草稿和真实词级 ASR 通过锁定版本的 Auto-Cut Lite 源码桥接复用；本机路径仅写入 `.local/config.json`。
-桥接先验证 Lite 身份、提交和源码清洁状态。纯范围规划、画面分析及 MP4 渲染使用本地 Python 和 FFmpeg。
+草稿和真实词级 ASR 由仓库内的 `vendor/auto-cut-lite/` 提供，不再需要另行准备源码仓库。
+该目录内嵌上游提交 `44d137d`，来源、许可和目录契约见 `vendor/auto-cut-lite/VENDOR.md`，
+版本与接口清单见 `VENDOR.json`；`doctor` 会在草稿或 ASR 工作前核对清单和关键接口是否齐全。
+纯范围规划、画面分析及 MP4 渲染使用本地 Python 和 FFmpeg。
 示例中的素材路径为占位，执行前须准备真实素材；语音操作及 Taskboard 默认的句边界解析还须准备匹配源文件的 ASR。
 `exact` 的纯范围任务无需 ASR。ASR 句末标点是边界候选证据，实际语音完整性仍需试听验收。
 

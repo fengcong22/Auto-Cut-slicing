@@ -20,7 +20,7 @@ description: 视频切片独立工作流：选取多条短片、有序拼接、�
 删段落可用明确的源范围；每项时间都是原素材时间。
 
 默认草稿流程先运行 `plan`，再运行 `draft`；单条明确导出可使用 `render`。
-调用草稿桥接或真实 ASR 前运行 `doctor`，只使用锁定的 Auto-Cut Lite 源码依赖。
+调用草稿写入或真实 ASR 前运行 `doctor`；运行时来自仓库内 `vendor/auto-cut-lite/`，无需外部检出。
 本流程不调用 Lite 审稿运行器，也不沿用 Lite 保留全部时长的切分语义。
 
 明确要求成片、MP4 或 Taskboard 批次时，阅读 `docs/taskboard-contract.md`，参考

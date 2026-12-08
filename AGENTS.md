@@ -38,13 +38,15 @@ Develop on `codex/*`, `feature/*` or `fix/*` branches. It is not an Auto-Cut Lit
   sufficient breathing room or include the next excluded word to obtain a pause.
 - Unknown operations, ambiguous matches, invalid or empty ranges must fail before draft writing.
 - Review labels preserve `source_text` exactly. Keep diagnostic status in receipts only.
-- Reuse Auto-Cut Lite through the pinned external dependency bridge. Never mutate its code,
-  import its task caches, invoke its Lite review runner for real deletion, or fall back to
-  retired Auto-Cut checkouts. Run its identity assertion before reading its runtime.
-- Do not hot-patch installed runtimes. Initial bridge supports a verified clean source checkout
-  only; packaged runtime support requires its deployment/inventory validation.
+- The Auto-Cut Lite runtime is vendored at `vendor/auto-cut-lite/` and owned by this repository.
+  Fix defects there directly. Keep its `scripts/` layout and its `utils`/`core` namespace packages
+  intact, and record every behavioural change in `vendor/auto-cut-lite/VENDOR.md`. Do not invoke
+  its Lite review runner for real deletion, and do not reintroduce an external Auto-Cut checkout
+  or its task caches.
+- Do not hot-patch installed runtimes. `verify_runtime` must pass against the vendored tree before
+  any draft or transcription work; a missing manifest or interface fails instead of degrading.
 - Keep source media, credentials, machine paths, caches, test outputs and generated drafts under
-  ignored directories. Local dependency paths live in `.local/config.json`.
+  ignored directories. The runtime manifest lives in `vendor/auto-cut-lite/VENDOR.json`.
 - Drafts are the default product. MP4 rendering is an explicit optional output.
 - Validate saved root and active timeline segment ranges, audio synchronization, exact markers,
   duration, complete local materials and edit receipts. Never claim target-open or spoken-audio

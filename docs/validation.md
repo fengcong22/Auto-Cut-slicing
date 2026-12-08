@@ -99,7 +99,7 @@
 
 ## 可编辑草稿
 
-端到端脚本生成合成视频、正弦波音轨和明确标注的测试 ASR，调用实际 FFmpeg 与已锁定上游的
+端到端脚本生成合成视频、正弦波音轨和明确标注的测试 ASR，调用实际 FFmpeg 与内嵌运行时的
 剪映草稿写入接口。输出在忽略的 `tmp/slicing-smoke-*`，包含素材、任务、草稿、MP4 和报告。
 
 草稿验收包括：删词和段落后的压缩时间轴、指定顺序拼接无声素材、整段移除来源、
@@ -135,7 +135,7 @@ PNG 静帧片段（A1 连续不拆），校验逐片核对 MP4 渲染相同的�
 
 最终完整回归：`python -m pytest -q --basetemp .local/test-semantic-final --tb=short`，
 300 项通过；`python -m ruff check .` 与 `git diff --check` 通过。
-`python scripts/smoke_test.py` 通过：3 个合成素材草稿的结构检查、实际 MP4 渲染及锁定上游身份检查通过。
+`python scripts/smoke_test.py` 通过：3 个合成素材草稿的结构检查、实际 MP4 渲染及内嵌运行时完整性检查通过。
 独立代码审查发现的 cue 后新增重叠、英文职称缩写及 ASR 文件替换竞态均已修复并有回归覆盖；
 最终审查无剩余可行动问题。Taskboard 默认策略持久化与历史计划兼容也通过独立审查。
 

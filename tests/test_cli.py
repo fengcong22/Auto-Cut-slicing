@@ -80,7 +80,7 @@ def test_receipt_cannot_replace_draft_content(tmp_path, capsys, monkeypatch):
 def test_failed_batch_receipt_preserves_partial_success_without_claiming_complete(
     tmp_path, capsys, monkeypatch
 ):
-    from auto_cut_slicing import drafts, planner, upstream
+    from auto_cut_slicing import drafts, planner
     from auto_cut_slicing.errors import SlicingError
 
     monkeypatch.setattr(
@@ -91,9 +91,7 @@ def test_failed_batch_receipt_preserves_partial_success_without_claiming_complet
             "outputs": [{"id": "one", "name": "One"}, {"id": "two", "name": "Two"}],
         },
     )
-    monkeypatch.setattr(upstream, "load_config", lambda path: {})
-
-    def writer(plan, output_id, root, *, config):
+    def writer(plan, output_id, root):
         if output_id == "two":
             raise SlicingError("attributable second draft failure")
         return {"output_id": output_id}
