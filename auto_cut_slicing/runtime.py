@@ -1,5 +1,6 @@
 """Vendored Auto-Cut runtime: identity, verification, and the worker boundary."""
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -10,6 +11,15 @@ from .io import read_json
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_RELATIVE = Path("vendor") / "auto-cut-lite"
 MANIFEST_NAME = "VENDOR.json"
+# Volc ASR credentials belong to this repository's ignored local configuration,
+# not to the vendored tree: re-vendoring must never strand or overwrite them.
+ASR_ENV_RELATIVE = Path(".local") / "volc-asr.env"
+ASR_CREDENTIAL_VARIABLES = (
+    "VOLC_ASR_API_KEY",
+    "VOLC_SPEECH_API_KEY",
+    "VOLC_ASR_APP_ID",
+    "VOLC_SPEECH_APP_ID",
+)
 
 # Files whose absence breaks draft writing or transcription outright. The
 # self-locating contract is scripts/jy_wrapper.py plus scripts/vendor under it;
@@ -110,6 +120,28 @@ def run_worker(action, payload_path, result_path) -> dict:
     return result["data"]
 
 
+def asr_env_path(env_path=None) -> Path:
+    """Resolve the Volc ASR credential file before any worker starts.
+
+    An explicit path must exist. Otherwise the repository's ``.local/volc-asr.env``
+    is used; process environment variables still take precedence inside the
+    runtime. The vendored runtime's own default (``vendor/auto-cut-lite/.env``)
+    is never consulted, so missing credentials fail here with a usable message.
+    """
+    if env_path:
+        path = Path(env_path).expanduser().resolve()
+        if not path.is_file():
+            raise SlicingError(f"ASR credential file is missing: {path}")
+        return path
+    path = (REPOSITORY_ROOT / ASR_ENV_RELATIVE).resolve()
+    if path.is_file() or any(os.environ.get(name) for name in ASR_CREDENTIAL_VARIABLES):
+        return path
+    raise SlicingError(
+        f"ASR credentials are not configured; create {path} "
+        "or set VOLC_ASR_API_KEY in the environment"
+    )
+
+
 def transcribe_source(source, output, *, env_path=None) -> dict:
     import tempfile
 
@@ -123,6 +155,7 @@ def transcribe_source(source, output, *, env_path=None) -> dict:
     destination = Path(output).resolve()
     if destination.exists():
         raise SlicingError("Transcription output already exists")
+    credentials = asr_env_path(env_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".transcribe-", dir=destination.parent) as temporary:
         payload_path = write_json(
@@ -130,7 +163,7 @@ def transcribe_source(source, output, *, env_path=None) -> dict:
             {
                 "source_path": str(source_path),
                 "source_sha256": source_hash,
-                "env_path": str(Path(env_path).resolve()) if env_path else None,
+                "env_path": str(credentials),
                 "work_dir": temporary,
             },
         )

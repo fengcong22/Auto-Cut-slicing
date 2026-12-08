@@ -105,6 +105,10 @@ python -m auto_cut_slicing render examples/slicing-job.json --output-id montage 
 草稿和真实词级 ASR 由仓库内的 `vendor/auto-cut-lite/` 提供，不再需要另行准备源码仓库。
 该目录内嵌上游提交 `44d137d`，来源、许可和目录契约见 `vendor/auto-cut-lite/VENDOR.md`，
 版本与接口清单见 `VENDOR.json`；`doctor` 会在草稿或 ASR 工作前核对清单和关键接口是否齐全。
+火山 ASR 凭据放在仓库内被忽略的 `.local/volc-asr.env`（`VOLC_ASR_API_KEY`，或旧版
+`VOLC_ASR_APP_ID` + `VOLC_ASR_ACCESS_TOKEN`），同名环境变量优先；`transcribe --env` 可指定其他文件。
+不读取 `vendor/auto-cut-lite/.env`。凭据缺失时转写在启动运行时前即失败并给出期望路径；
+VM/PMO 流程中表现为 `WORD_ALIGNMENT_UNRESOLVED`，补好凭据后在 Taskboard 重试语音识别与规划即可。
 纯范围规划、画面分析及 MP4 渲染使用本地 Python 和 FFmpeg。
 示例中的素材路径为占位，执行前须准备真实素材；语音操作及 Taskboard 默认的句边界解析还须准备匹配源文件的 ASR。
 `exact` 的纯范围任务无需 ASR。ASR 句末标点是边界候选证据，实际语音完整性仍需试听验收。

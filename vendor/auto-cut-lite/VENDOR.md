@@ -38,6 +38,10 @@
 
 `audio_sound.volc_asr` 只使用标准库与外部 `ffmpeg`，没有 pip 依赖。
 
+上游 `default_volc_env_path` 在本目录下指向 `vendor/auto-cut-lite/.env`。本仓库调用时总是显式传入
+凭据路径（默认仓库根目录的 `.local/volc-asr.env`，见 `auto_cut_slicing/runtime.py`），因此该默认值
+不会生效；不要把凭据放进本目录。此约定未修改任何上游源文件。
+
 ## 本仓库对上游文件所做的改动
 
 内嵌时未修改任何上游源文件。此后如在本目录内修改行为，须在此处逐条登记：
