@@ -26,7 +26,8 @@
 `vendor/auto-cut-lite/` 内嵌上游提交 `44d137d` 的草稿写入与 ASR 运行时。来源、MIT 许可和
 目录契约见 `vendor/auto-cut-lite/VENDOR.md`，版本与接口清单见 `VENDOR.json`。
 `verify_runtime` 在每次草稿或 ASR 工作前核对清单与关键接口文件；清单缺失或目录不完整时失败，
-不降级执行。
+不降级执行。ASR 凭据由本仓库的 `runtime.asr_env_path` 解析：默认 `.local/volc-asr.env`，
+环境变量优先，从不使用内嵌目录自身的 `.env`，以免重新内嵌时丢失或覆盖凭据。
 
 该目录此后由本仓库维护，缺陷直接在此修复。`scripts/` 的层级、`scripts/jy_wrapper.py` 的位置
 以及 `utils`/`core` 的命名空间包形式都是自举契约，不能改名或压平。上游后续提交不会自动进入本仓库。

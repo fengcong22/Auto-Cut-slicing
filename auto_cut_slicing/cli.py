@@ -26,7 +26,9 @@ def parser() -> argparse.ArgumentParser:
     )
     transcribe.add_argument("source", type=Path)
     transcribe.add_argument("--output", required=True, type=Path)
-    transcribe.add_argument("--env", type=Path)
+    transcribe.add_argument(
+        "--env", type=Path, help="火山 ASR 凭据文件；默认使用仓库内 .local/volc-asr.env"
+    )
     plan = commands.add_parser("plan", help="校验任务并编译确定性的压缩时间轴")
     plan.add_argument("job", type=Path)
     plan.add_argument("--output", required=True, type=Path)
