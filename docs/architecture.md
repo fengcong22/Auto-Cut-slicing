@@ -10,24 +10,29 @@
              /                  \
     隔离草稿写入 worker       可选 FFmpeg 渲染
       |                         |
- Auto-Cut Lite primitives       MP4
+ 内嵌 Auto-Cut 运行时           MP4
       |
  可编辑 V1/A1 + 完整本地原素材 + 隐藏原文标签轨
       |
  root / active timeline 结构验收
 ```
 
-规划器和媒体模块属于新包，没有上游依赖即可测试和编译。草稿 worker 在指定的上游解释器中运行，
-使用维护中的 `JyProject` 和源范围可控的 `AudioSegment`；不调用会忽略音频源起点的便利方法。
+规划器和媒体模块不依赖内嵌运行时即可测试和编译。草稿 worker 在隔离的子进程中运行，
+使用 `vendor/auto-cut-lite/` 的 `JyProject` 和源范围可控的 `AudioSegment`；
+不调用会忽略音频源起点的便利方法。
 
 ## 依赖约定
 
-`auto-cut-dependency.lock.json` 锁定 `auto-cut-lite` 源码提交。本机配置不进入 Git。
-桥接必须先运行上游 `scripts/assert_lite_workspace.py`，再检查 Git HEAD、源码状态并导入接口。
-上游升级应通过独立变更更新锁文件并重跑切片集成测试，不能自动接受版本漂移。
+`vendor/auto-cut-lite/` 内嵌上游提交 `44d137d` 的草稿写入与 ASR 运行时。来源、MIT 许可和
+目录契约见 `vendor/auto-cut-lite/VENDOR.md`，版本与接口清单见 `VENDOR.json`。
+`verify_runtime` 在每次草稿或 ASR 工作前核对清单与关键接口文件；清单缺失或目录不完整时失败，
+不降级执行。
 
-Auto-Cut Lite 的 `review-document-run`、`split_gap` 和时长保留语义不负责本包的真实删除。
-新包没有指向其他 Auto-Cut 检出目录的自动回退机制，也不读取上游历史任务缓存。
+该目录此后由本仓库维护，缺陷直接在此修复。`scripts/` 的层级、`scripts/jy_wrapper.py` 的位置
+以及 `utils`/`core` 的命名空间包形式都是自举契约，不能改名或压平。上游后续提交不会自动进入本仓库。
+
+内嵌运行时的 `review-document-run`、`split_gap` 和时长保留语义不负责本包的真实删除。
+本包没有指向其他 Auto-Cut 检出目录的回退机制，也不读取上游历史任务缓存。
 
 ## 时间模型
 

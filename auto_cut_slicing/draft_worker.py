@@ -1,4 +1,4 @@
-"""Subprocess boundary: import upstream code only after identity validation."""
+"""Subprocess boundary: import the vendored runtime only after verification."""
 
 import argparse
 import shutil
@@ -10,7 +10,7 @@ if __package__ in {None, ""}:
 
 from auto_cut_slicing.errors import SlicingError
 from auto_cut_slicing.io import file_sha256, json_sha256, read_json, write_json
-from auto_cut_slicing.upstream import validate_upstream
+from auto_cut_slicing.runtime import verify_runtime
 
 
 def _replace_paths(value, old: Path, new: Path):
@@ -27,7 +27,7 @@ def _replace_paths(value, old: Path, new: Path):
     return value
 
 
-def _draft(payload, upstream):
+def _draft(payload, runtime):
     import pyJianYingDraft as draft
     from jy_wrapper import JyProject
 
@@ -139,7 +139,7 @@ def _draft(payload, upstream):
             track_name="V1 Retained Video",
         )
         if video is None:
-            raise SlicingError("Upstream could not load a draft video material")
+            raise SlicingError("Vendored runtime could not load a draft video material")
         if frozen and video.material_instance.material_type != "photo":
             raise SlicingError("Freeze frame was not loaded as a still picture")
         video.volume = 0.0 if frozen or sources[piece["source_id"]].get("has_audio") else 1.0
@@ -235,7 +235,7 @@ def _draft(payload, upstream):
         "freeze_frames": freeze_receipts,
         "markers": marker_receipts,
         "edits": output.get("edits", []),
-        "upstream": upstream,
+        "runtime": runtime,
         "acceptance": "development_structural",
         "target_open_verified": False,
         "full_reverse_asr_verified": False,
@@ -244,10 +244,10 @@ def _draft(payload, upstream):
     write_json(staged / "edit_receipts.json", receipt)
     validation = validate_saved_draft(staged, plan, output["id"], declared_root=final_path)
     verify_sources(plan)
-    return {"staged_path": str(staged), "validation": validation, "upstream": upstream}
+    return {"staged_path": str(staged), "validation": validation, "runtime": runtime}
 
 
-def _transcribe(payload, upstream):
+def _transcribe(payload, runtime):
     from audio_sound.volc_asr import (
         extract_audio_from_video,
         load_volc_asr_config,
@@ -279,29 +279,26 @@ def _transcribe(payload, upstream):
         "utterances": normalized["utterances"],
         "text": normalized["text"],
         "audio_duration_seconds": normalized["audio_duration_seconds"],
-        "upstream_revision": upstream["revision"],
-        "evidence_origin": "live_upstream_service",
+        "runtime_revision": runtime["revision"],
+        "evidence_origin": "live_service",
     }
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--upstream-root", required=True)
     parser.add_argument("--action", choices=["draft", "transcribe"], required=True)
     parser.add_argument("--payload", required=True)
     parser.add_argument("--result", required=True)
     args = parser.parse_args(argv)
     try:
-        upstream = validate_upstream(
-            {"upstream_root": args.upstream_root, "upstream_python": sys.executable}
-        )
-        # Precedence matches the maintained setup_env contract. No upstream import
-        # is allowed above the independent identity/revision/source checks.
-        root = Path(args.upstream_root).resolve()
+        runtime = verify_runtime()
+        # Precedence matches the vendored setup_env contract. No runtime import
+        # is allowed above the manifest and interface checks.
+        root = Path(runtime["runtime_root"])
         sys.path[0:0] = [str(root / "scripts"), str(root / "scripts" / "vendor"), str(root)]
         payload = read_json(args.payload)
         data = (
-            _draft(payload, upstream) if args.action == "draft" else _transcribe(payload, upstream)
+            _draft(payload, runtime) if args.action == "draft" else _transcribe(payload, runtime)
         )
         write_json(args.result, {"ok": True, "data": data})
         return 0

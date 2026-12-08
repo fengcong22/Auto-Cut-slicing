@@ -18,7 +18,7 @@ from .io import file_sha256, read_json, write_json, write_new_json
 from .media import describe_source
 from .planner import compile_job
 from .render import render_output
-from .upstream import transcribe_source
+from .runtime import transcribe_source
 
 PROTOCOL = 'vm_pmo_review_video'
 HASH = re.compile(r'[0-9a-f]{64}\Z')

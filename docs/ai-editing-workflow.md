@@ -37,7 +37,7 @@
 
 | 能力 | 状态与命令 |
 | --- | --- |
-| 源绑定词级 ASR | 已实现：`transcribe <源> --output <words.json>`（调用锁定的 Auto-Cut Lite 火山 ASR，会产生费用） |
+| 源绑定词级 ASR | 已实现：`transcribe <源> --output <words.json>`（调用内嵌运行时的火山 ASR，会产生费用） |
 | 阅读转写 | 已实现：`evidence transcript --context C --source S --id ID --start T --end T`，含词序号、句子和 ≥200ms 停顿 |
 | 查找全部出现位置 | 已实现：`evidence find-phrase --context C --source S --id ID --text 短语 [--scope-start --scope-end --anchor]` |
 | 帧证据 | 已实现：`evidence frames --context C --source S --id ID --at T [--at T] [--neighbors N]`，导出真实解码帧 PNG |

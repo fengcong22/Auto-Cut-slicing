@@ -23,7 +23,7 @@
 ## 1. 环境与身份预检
 
 - [ ] 包仓库：`git status` 干净，记录 `git rev-parse HEAD`；`pytest -q` 与 `ruff check .` 通过。
-- [ ] `python -m auto_cut_slicing doctor` 通过：FFmpeg / FFprobe 可用，Auto-Cut Lite 身份、锁定提交和源码清洁状态匹配。
+- [ ] `python -m auto_cut_slicing doctor` 通过：FFmpeg / FFprobe 可用，内嵌运行时清单、提交和关键接口齐全。
 - [ ] 真实 ASR 冒烟：对一段短真实素材运行 `python -m auto_cut_slicing transcribe <源> --output <words.json>`，
   确认词级时间戳绑定源哈希，且抽查 3 处词界与听感一致。
 - [ ] Taskboard 包预览：识别为 `auto-cut-slicing` `0.3.0`、模板 `vm_pmo_review_video` v1、

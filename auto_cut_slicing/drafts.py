@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .errors import SlicingError
 from .io import file_sha256, json_sha256, read_json, write_json
-from .upstream import load_config, run_worker
+from .runtime import run_worker
 
 
 def _output(plan, output_id):
@@ -295,7 +295,7 @@ def validate_saved_draft(draft_path, plan, output_id, *, declared_root=None) -> 
     }
 
 
-def write_draft(plan, output_id, drafts_root, *, config=None) -> dict:
+def write_draft(plan, output_id, drafts_root) -> dict:
     from .media import verify_sources
 
     output = _output(plan, output_id)
@@ -321,9 +321,7 @@ def write_draft(plan, output_id, drafts_root, *, config=None) -> dict:
             "final_path": str(destination),
         }
         payload_path = write_json(Path(temporary) / "payload.json", payload)
-        worker_result = run_worker(
-            config or load_config(), "draft", payload_path, Path(temporary) / "result.json"
-        )
+        worker_result = run_worker("draft", payload_path, Path(temporary) / "result.json")
         staged = Path(temporary) / name
         validation = validate_saved_draft(staged, plan, output_id, declared_root=destination)
         verify_sources(plan)
@@ -337,6 +335,6 @@ def write_draft(plan, output_id, drafts_root, *, config=None) -> dict:
         "output_id": output_id,
         "validation": validation,
         "edit_receipts_path": str(destination / "edit_receipts.json"),
-        "upstream": worker_result.get("upstream"),
+        "runtime": worker_result.get("runtime"),
         "baked_windows": [],
     }
