@@ -321,8 +321,42 @@ def test_rule_parser_boundary_inside_silence_agrees(v3):
     assert vm_pmo._same_cut(rule, ai, alignment)
     # The same gap, but the AI runs past a word that starts inside it ("最后" at 4.90 s).
     assert not vm_pmo._same_cut(_segment(0, 4_500_000), _segment(0, 5_600_000), alignment)
-    # A different start is never the same cut, however close the ends are.
-    assert not vm_pmo._same_cut(_segment(200_000, 5_600_000), _segment(0, 5_600_000), alignment)
+    # Starts are compared by the words they keep: 0 s and 0.20 s both open on the first "我们".
+    assert vm_pmo._same_cut(_segment(200_000, 5_600_000), _segment(0, 5_600_000), alignment)
+    # The written start 0.30 s lands inside "我们" (0.20-0.50 s); the AI opening on its first sound
+    # keeps the same word, as the editing standards ask.
+    assert vm_pmo._same_cut(_segment(300_000, 5_600_000), _segment(200_000, 5_600_000), alignment)
+    # A start inside "开始" against one before "我们": "我们" ends between them, so the AI keeps a word
+    # the fixed patterns drop.
+    assert not vm_pmo._same_cut(_segment(600_000, 5_600_000), _segment(200_000, 5_600_000), alignment)
+
+
+def test_rule_parser_start_difference_is_bounded():
+    """Silence alone does not let the starts drift apart by more than the start tolerance."""
+    alignment = {"words": [{"text": "好", "start_us": 10_000_000, "end_us": 10_300_000}]}
+    assert vm_pmo._same_cut(_segment(9_200_000, 11_000_000), _segment(9_900_000, 11_000_000), alignment)
+    assert not vm_pmo._same_cut(_segment(8_000_000, 11_000_000), _segment(9_900_000, 11_000_000),
+                                alignment)
+
+
+def test_standard_clean_cut_in_freeze_is_not_a_feedback_difference():
+    """The fixed patterns never add the clean cut-in freeze the editing standards require, so the
+    cross-check leaves it out; a freeze that answers a feedback span still has to match."""
+    def op(intent_id, covers, standard_rule="clean_cut_in"):
+        return {"intent_id": intent_id, "kind": "freeze_cover", "covers": covers,
+                "standard_rule": standard_rule, "purpose": "clean_cut_in"}
+
+    value = {"outputs": [{"clips": [{"intent_id": "clip-1", "operations": [
+        op("clean-opening", []), op("asked-freeze", [{"instruction_id": "i", "start": 0, "end": 1}]),
+    ]}]}]}
+    effects = [{"kind": "freeze_frame", "item_id": "clip-1/clean-opening", "source_start_us": 0,
+                "source_end_us": 40_000, "frame_time_us": 40_000},
+               {"kind": "freeze_frame", "item_id": "clip-1/asked-freeze", "source_start_us": 1_000_000,
+                "source_end_us": 2_000_000, "frame_time_us": 2_000_000}]
+    kept = vm_pmo._feedback_edits(_segment(0, 5_600_000, effects), value)
+    assert [row["item_id"] for row in kept["effects"]] == ["clip-1/asked-freeze"]
+    # Without the intent nothing is dropped.
+    assert len(vm_pmo._feedback_edits(_segment(0, 5_600_000, effects), None)["effects"]) == 2
 
 
 def test_rule_parser_written_second_is_not_a_difference(v3):

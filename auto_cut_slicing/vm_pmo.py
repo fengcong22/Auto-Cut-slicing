@@ -799,6 +799,11 @@ def _intent_engine(input_data, context, paths, descriptor):
     return engine, intent, checked['intent_sha256'], alignment_path
 
 
+# The editing standards let a reviewed start move to a nearby complete word, normally within about
+# one second; the cross-check accepts no larger difference between the two readings' starts.
+START_TOLERANCE_US = 1_000_000
+
+
 def _edit_signature(output):
     return {
         'duration_us': output['duration_us'],
@@ -823,25 +828,56 @@ def _same_cut(left, right, alignment, written_end_precision_us=0):
     hundred milliseconds of the same pause. A word starting between the two boundaries means they
     are different cuts, however small the difference, unless it starts within the precision the
     user wrote the end time in: ``3:09`` names the whole second 189.0-190.0 s, so a word starting
-    at 189.13 s is still inside the requested range, not material the AI added."""
+    at 189.13 s is still inside the requested range, not material the AI added.
+
+    The start is compared the same way from the other side: a word *ending* between the two starts
+    is material only one reading keeps. A word the later start cuts through is kept by both — the
+    fixed patterns keep its tail, the AI moved to its first sound (``3:25`` landing inside a word
+    that begins at 204.87 s). The starts may differ by at most ``START_TOLERANCE_US``; a larger
+    move is a content decision the cross-check does not accept on silence alone."""
     if left['duration_us'] == right['duration_us']:
         return True
     if not alignment or len(left['segments']) != 1 or len(right['segments']) != 1:
         return False
     first, second = left['segments'][0], right['segments'][0]
-    if first['source_id'] != second['source_id'] or first['source_start_us'] != second['source_start_us']:
+    if first['source_id'] != second['source_id']:
         return False
-    left_end = first['source_start_us'] + first['duration_us']
-    right_end = second['source_start_us'] + second['duration_us']
+    words = [row for row in alignment.get('words', [])
+             if isinstance(row.get('start_us'), int) and isinstance(row.get('end_us'), int)]
+    left_start, right_start = first['source_start_us'], second['source_start_us']
+    start_lower, start_upper = min(left_start, right_start), max(left_start, right_start)
+    if start_upper - start_lower > START_TOLERANCE_US:
+        return False
+    if any(start_lower < row['end_us'] <= start_upper for row in words):
+        return False
+    left_end = left_start + first['duration_us']
+    right_end = right_start + second['duration_us']
     lower, upper = min(left_end, right_end), max(left_end, right_end)
     written_upper = left_end + written_end_precision_us
     return not any(lower <= row['start_us'] < upper
                    and not left_end <= row['start_us'] < written_upper
-                   for row in alignment.get('words', [])
-                   if isinstance(row.get('start_us'), int))
+                   for row in words)
 
 
-def _cross_check_rule(input_data, paths, descriptor, alignment_path, output):
+def _standard_rule_items(intent):
+    """Effect item IDs of operations the AI added by an editing standard, not from the feedback.
+
+    The fixed patterns never add a clean cut-in freeze, so the cross-check compares the feedback's
+    own edits and leaves these to the validator and the picture review."""
+    return {f"{clip['intent_id']}/{op['intent_id']}"
+            for output in intent['outputs'] for clip in output['clips']
+            for op in clip['operations']
+            if not op['covers'] and op['kind'] == 'freeze_cover'
+            and op.get('standard_rule') == 'clean_cut_in' and op.get('purpose') == 'clean_cut_in'}
+
+
+def _feedback_edits(output, intent):
+    standard = _standard_rule_items(intent) if intent else set()
+    return {**output, 'effects': [row for row in output.get('effects', [])
+                                  if row.get('item_id') not in standard]}
+
+
+def _cross_check_rule(input_data, paths, descriptor, alignment_path, output, intent=None):
     """When the fixed-pattern parser also understands the feedback, both must cut the same material."""
     if len(input_data['instructions']) != 1:
         # The fixed patterns read one instruction; several (e.g. a rebased review) cannot be cross-checked.
@@ -853,7 +889,7 @@ def _cross_check_rule(input_data, paths, descriptor, alignment_path, output):
                                    alignment_path if _requires_alignment(clips) else None)
     except VmError:
         return 'not_applicable'
-    rule_output, output = rule['outputs'][0], output
+    rule_output, output = rule['outputs'][0], _feedback_edits(output, intent)
     alignment = load_alignment(alignment_path, descriptor) if alignment_path else None
     if (_edit_signature(rule_output) != _edit_signature(output)
             and not (_same_cut(rule_output, output, alignment,
@@ -899,7 +935,7 @@ def _build_plan(input_data, context, paths):
         engine, intent, intent_sha256, alignment = _intent_engine(input_data, context, paths, descriptor)
         output = engine['outputs'][0]
         output_id = output['id']
-        cross_check = _cross_check_rule(input_data, paths, descriptor, alignment, output)
+        cross_check = _cross_check_rule(input_data, paths, descriptor, alignment, output, intent)
         plan_segments = [{
             'segment_id': segment['id'], 'source_id': segment['source_id'],
             'source_start_us': segment['source_start_us'],
