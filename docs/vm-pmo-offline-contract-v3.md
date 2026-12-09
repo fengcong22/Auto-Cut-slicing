@@ -159,7 +159,12 @@ stdout 仍是单行 JSON。`ready` / `rendered` / `blocked` / `checked` 退出�
    效果和边界必须一致，否则 `INTENT_RULE_MISMATCH`。固定句式解析不了时记为 `not_applicable`，不阻断。
    边界按“覆盖的词”比较：固定句式把用户写的时间落在时钟上，AI 落在词的边界上，因此两端之间只要
    **没有任何词开始**，较长的一端就只是多包含了同一段静音（例如写 4:34 而 AI 停在停顿上限），视为同一次剪辑；
-   一旦中间夹着另一个词的起点，就是不同的剪辑，仍然阻断。两端起点不同、或效果不同，同样阻断。
+   一旦中间夹着另一个词的起点，就是不同的剪辑，仍然阻断。
+   起点从另一侧同样比较：两个起点之间**有词结束**，说明一边多留了一个词，阻断；后一个起点切在某个词中间
+   （例如写 3:25 而“好”从 204.87 秒开始），AI 退到这个词的开头，两边保留的是同一个词，视为同一次剪辑。
+   两个起点最多相差 1 秒（`START_TOLERANCE_US`），超过即阻断。
+   效果按意见比较：AI 按剪辑准则补加、不对应任何意见片段的开头干净切入定格（`freeze_cover`，
+   `standard_rule` 与 `purpose` 均为 `clean_cut_in`）不参与比较，由 V 规则和画面复核把关；其余效果不同仍然阻断。
 
 计划在 v2 字段之外增加 `planning_mode`、`output_id`、`ai_session`、`intent_sha256`、`evidence_manifest_sha256`、
 `coverage`、`rule_cross_check`（`agreed` / `not_applicable` / `null`）；每个操作带 `intent_id`。

@@ -24,8 +24,9 @@
 任务：按 docs/ai-editing-workflow.md 第 1–4 步，为 input.json 中的全部 instructions 写出
 <run_dir>\edit-intent.json。需要更多证据时只使用工作流“能力状态”表中列出的命令。
 
-运行证据命令：包没有安装到 Python 环境，`python -m auto_cut_slicing ...` 必须在包仓库目录下执行
-（先 `Set-Location <package_root>`，再执行命令），
+运行证据命令：`python -m auto_cut_slicing ...`。会话已把 PYTHONPATH 设为包仓库，
+所有命令都在运行目录里执行，不要 Set-Location / cd 到包仓库或其他目录
+（沙箱按当前目录决定写入身份，换目录后会无法覆盖之前写的证据文件），
 `--context` 写意图上下文的绝对路径 <run_dir>\intent-context.json。证据文件会写进 <run_dir>\evidence\。
 
 边界：
