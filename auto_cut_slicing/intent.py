@@ -19,6 +19,7 @@ from .context import EditContext
 from .errors import SlicingError
 from .evidence import load_manifest, manifest_path
 from .io import file_sha256, json_sha256, read_json, write_json, write_new_json
+from .planner import _safe_name
 from .schema import schema_errors
 
 BLOCKING = {"unsupported", "needs_evidence", "ambiguous"}
@@ -469,6 +470,16 @@ def check_intent(intent_path, context: EditContext) -> dict[str, Any]:
     duplicates = sorted({x for x in ids if ids.count(x) > 1})
     if duplicates:
         checker.add("V13", "INTENT_CONFLICT", f"duplicate intent IDs: {duplicates}")
+    for o_index, output in enumerate(intent["outputs"]):
+        # The planner uses the name as a local filename; a lossy writer (Windows PowerShell 5.1
+        # turning Chinese into "?") must fail here, not later as an unexplained plan failure.
+        if "name" in output:
+            try:
+                _safe_name(output["name"], "output name")
+            except SlicingError:
+                checker.add("V01", "INTENT_CONFLICT",
+                            "output name must be a safe local filename (no <>:\"/\\|?* or control "
+                            "characters); write the intent as UTF-8", f"$.outputs[{o_index}].name")
     checker.coverage(set(ids))
     for key, spans in covers.items():
         intent_id = key[3:] if key.startswith("op:") else key

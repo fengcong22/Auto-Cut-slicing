@@ -63,6 +63,10 @@
 - 记录源文件路径、SHA-256、时长，以及 `timeline_basis`：本地源、VM 原片，或审核轮次的 parent MP4。
 - 原意见逐码点保存，不改写、不合并补充意见。补充意见作为新的一条 instruction 单独记录。
 - 工作文件放在忽略目录：本地任务用 `tmp/<任务>/`，Taskboard 用运行目录。
+- 文档、输入、证据和意图都是 UTF-8。Windows 上读写一律用 Python（`encoding="utf-8"`，写 JSON 用
+  `json.dump(..., ensure_ascii=False)`），或 PowerShell 的 `Get-Content -Raw -Encoding UTF8`；不要用
+  Windows PowerShell 5.1 默认编码的 `Get-Content`、`Set-Content`、`Out-File`、`>`，它们会把中文读成乱码，
+  写出时把中文变成 `?`（V01 会拒绝这样的 `outputs[].name`）。
 
 ### 1. 收集证据
 
