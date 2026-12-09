@@ -208,6 +208,21 @@ def test_changed_raw_feedback_is_rejected(case):
     assert ("V02", "INTENT_CONFLICT") in _codes(validate(_write(case, intent), case["context"]))
 
 
+def test_an_output_name_that_is_not_a_safe_filename_fails_validation(case):
+    # A Chinese title written through Windows PowerShell 5.1 arrives as "?" characters.
+    intent = _intent(case)
+    intent["outputs"][0]["name"] = "??????L1_?????_?????_??"
+    result = validate(_write(case, intent), case["context"])
+    assert not result["ok"] and not result["compilable"]
+    assert [row["path"] for row in result["problems"] if row["rule"] == "V01"] == ["$.outputs[0].name"]
+    for unsafe in ("a/b", "CON", "name.", "tab	name"):
+        intent["outputs"][0]["name"] = unsafe
+        assert ("V01", "INTENT_CONFLICT") in _codes(validate(_write(case, intent, f"n{len(unsafe)}.json"),
+                                                             case["context"]))
+    intent["outputs"][0]["name"] = "【小学化学】L1_溶解和溶液_溶液的组成_初稿"
+    assert validate(_write(case, intent, "ok.json"), case["context"])["ok"]
+
+
 def test_blocked_intent_is_valid_but_not_compilable(case):
     intent = _intent(case, status="blocked", outputs=[], blockers=[{
         "code": "INTENT_AMBIGUOUS_MATCH", "message": "两处候选", "spans": [_span("第二遍")],
