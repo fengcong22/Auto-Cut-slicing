@@ -38,9 +38,9 @@
 | 能力 | 状态与命令 |
 | --- | --- |
 | 源绑定词级 ASR | 已实现：`transcribe <源> --output <words.json>`（调用内嵌运行时的火山 ASR，会产生费用） |
-| 阅读转写 | 已实现：`evidence transcript --context C --source S --id ID --start T --end T`，含词序号、句子和 ≥200ms 停顿 |
+| 阅读转写 | 已实现：`evidence transcript --context C --source S --id ID --around T [--radius-words N]`（或 `--start T --end T`），含词序号、句子和 ≥200ms 停顿。按时间点取窗口；不要打印整份 `transcript-full.json` |
 | 查找全部出现位置 | 已实现：`evidence find-phrase --context C --source S --id ID --text 短语 [--scope-start --scope-end --anchor]` |
-| 帧证据 | 已实现：`evidence frames --context C --source S --id ID --at T [--at T] [--neighbors N]`，导出真实解码帧 PNG |
+| 帧证据 | 已实现：`evidence frames --context C --source S --id ID --at T [--at T] [--neighbors N]`，导出真实解码帧 PNG，并额外生成一张按行顺序排列的接触式拼图 `sheet.png`（480×270 每格）。看图先看拼图；只有某一帧需要细看时才单独打开该帧 |
 | 停顿测量 | 已实现：`evidence audio-gap --context C --source S --id ID (--after-word N \| --at T)`，测量上一词衰减结束、下一词起音和可切窗口 |
 | 意图校验 | 已实现：`intent validate INTENT --context C`，执行 V01–V13，返回问题列表 |
 | 意图编译 | 已实现：`intent compile INTENT --context C --job J --receipt R [--plan P]`，生成现有 job，规划后执行 V14 |
@@ -202,6 +202,7 @@
 
 ```powershell
 python -m auto_cut_slicing evidence find-phrase --context tmp/x/context.json --source talk --id p-zaikan --text 我们再看一下 --anchor 3:30
+python -m auto_cut_slicing evidence transcript --context tmp/x/context.json --source talk --id tw-158 --around 158.75
 python -m auto_cut_slicing evidence frames --context tmp/x/context.json --source talk --id fr-seam --at 158.75 --at 163 --neighbors 1
 python -m auto_cut_slicing intent validate tmp/x/edit-intent.json --context tmp/x/context.json
 python -m auto_cut_slicing intent compile tmp/x/edit-intent.json --context tmp/x/context.json --job tmp/x/job.json --plan tmp/x/plan.json --receipt tmp/x/compile.json

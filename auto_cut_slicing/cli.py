@@ -59,8 +59,11 @@ def parser() -> argparse.ArgumentParser:
         sub.add_argument("--context", required=True, type=Path)
         sub.add_argument("--source", required=True)
         sub.add_argument("--id", required=True)
-    kinds.choices["transcript"].add_argument("--start", required=True)
-    kinds.choices["transcript"].add_argument("--end", required=True)
+    kinds.choices["transcript"].add_argument("--start")
+    kinds.choices["transcript"].add_argument("--end")
+    kinds.choices["transcript"].add_argument(
+        "--around", help="以该时间为中心取窗口，代替 --start/--end")
+    kinds.choices["transcript"].add_argument("--radius-words", type=int, default=20)
     kinds.choices["find-phrase"].add_argument("--text", required=True)
     kinds.choices["find-phrase"].add_argument("--scope-start")
     kinds.choices["find-phrase"].add_argument("--scope-end")
@@ -136,6 +139,14 @@ def dispatch(args) -> dict:
 
         context = EditContext(args.context)
         if args.evidence_command == "transcript":
+            if args.around is not None:
+                if args.start is not None or args.end is not None:
+                    raise SlicingError("Use either --around or --start/--end, not both")
+                return evidence.transcript_around(
+                    context, args.source, args.id, _cli_us(args.around),
+                    radius_words=args.radius_words)
+            if args.start is None or args.end is None:
+                raise SlicingError("transcript needs --around or both --start and --end")
             return evidence.transcript_window(
                 context, args.source, args.id, _cli_us(args.start), _cli_us(args.end))
         if args.evidence_command == "find-phrase":
