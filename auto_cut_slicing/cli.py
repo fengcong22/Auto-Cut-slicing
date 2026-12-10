@@ -91,6 +91,14 @@ def parser() -> argparse.ArgumentParser:
         "qa-review", help="把 AI 看图结论合并进 QA 报告（只改画面的 needs_human 项）")
     review.add_argument("--report", required=True, type=Path)
     review.add_argument("--review", required=True, type=Path)
+    cuts = commands.add_parser(
+        "cut-evidence", help="为成片每个接缝生成复核证据（听写对照、停顿、画面、波形；不判通过与否）")
+    cuts.add_argument("--context", required=True, type=Path)
+    cuts.add_argument("--plan", required=True, type=Path)
+    cuts.add_argument("--output-id", required=True)
+    cuts.add_argument("--video", required=True, type=Path)
+    cuts.add_argument("--video-asr", type=Path)
+    cuts.add_argument("--report", required=True, type=Path)
     return root
 
 
@@ -115,6 +123,12 @@ def dispatch(args) -> dict:
         from .batch import run_request
 
         return run_request(args.request, args.result, resume=args.resume)
+    if args.command == "cut-evidence":
+        from .context import EditContext
+        from .cut_evidence import build_cut_evidence
+
+        return build_cut_evidence(EditContext(args.context), args.plan, args.output_id,
+                                  args.video, args.video_asr, args.report)
     if args.command == "inspect-freeze":
         from .alignment import parse_time_us
         from .visual import analyze_freeze
