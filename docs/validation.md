@@ -197,3 +197,20 @@ QA 增加两类检查，都只读成片文件本身：
 
 完整回归：`python -m pytest -q --basetemp=.local/pytest-ai-full`，
 421 项通过；`python -m ruff check .` 与 `git diff --check` 通过。
+
+## 源片自带的暗场与虚焦不再算 QA 缺陷 · 2026-12-10
+
+`black_frames` / `blurred_frames` 原用绝对阈值（亮度 16、拉普拉斯方差 12）判定，源片以淡入开头时
+忠实保留的暗帧被算作渲染缺陷，`overall` 直接 `failed`，AI 看图复核也被跳过。
+
+- 两项检查现在逐帧对照计划放在该位置的原片帧（与 `still_frames` 同一份重采样）：原片在该处本来就暗或
+  本来就无细节，不计为缺陷，`detail` 记下豁免了多少帧。其余帧仍按原阈值判。
+- 没有源片可对照（如离线单独质检成片）时不豁免，两项照旧按绝对阈值失败，不出现“缺证据即通过”。
+- `_held_frames` 改用同一份 `(亮度, 方差, 签名)` 统计，`still_frames` 的行为不变。
+
+记录来源：2026-12-09 一条任务的原片与成片前 8 帧逐帧测量完全一致（帧 0 亮度 0.1、方差 0.01），
+成片如实保留源片淡入，却被判 `black_frames` / `blurred_frames` 失败。
+
+测试：`tests/test_intent.py` 中 `test_qa_accepts_a_fade_in_the_source_already_has`（含“无源片时仍失败”）
+与 `test_qa_still_fails_a_dark_or_soft_frame_the_source_does_not_have`；`tests/test_intent.py` 全量 42 项通过。
+这是机械阈值的修正，未在真实素材上重新验收；真实成片的画面结论仍以人看帧为准。

@@ -653,6 +653,65 @@ def test_qa_fails_a_black_picture(case):
     assert report["overall"] == "failed"
 
 
+def _picture_rows(monkeypatch, out_frames, source_frames, *, with_source=True):
+    """Mechanical picture rows for stubbed frame stats, so a fade can be tested without a render."""
+    from auto_cut_slicing import qa
+
+    stamps = [i * 40_000 for i in range(len(out_frames))]
+    output = {"duration_us": len(out_frames) * 40_000,
+              "segments": [{"source_id": "talk", "source_start_us": 0, "target_start_us": 0,
+                            "duration_us": len(out_frames) * 40_000}], "effects": []}
+
+    class Context:
+        def source(self, source_id):
+            return {"path": "talk.mp4"}
+
+    def stats(video, *, start_us=None, duration_us=None, fps=None):
+        return source_frames if fps is not None else out_frames
+
+    monkeypatch.setattr(qa, "_frame_timestamps", lambda video: stamps)
+    monkeypatch.setattr(qa, "_frame_stats", stats)
+    monkeypatch.setattr(qa, "_video_fps", lambda video: 25.0)
+    rows = []
+    qa._mechanical_picture_checks(rows, output, "out.mp4", None, Context() if with_source else None)
+    return {row["kind"]: row for row in rows}
+
+
+def test_qa_accepts_a_fade_in_the_source_already_has(monkeypatch):
+    """Source videos open on a fade from black and the render keeps it; that is not a defect.
+
+    This is the recorded case of 2026-12-09: a draft whose first frames measured luma 0.1 and
+    Laplacian variance 0.01–11.75, byte-for-byte what the source has there, failed both checks.
+    """
+    lit = (100.0, 50.0, b"\x40" * 576)
+    fade = [(0.1, 0.01, b"\x00" * 576), (17.5, 0.89, b"\x10" * 576), (37.9, 2.89, b"\x20" * 576),
+            (55.4, 6.67, b"\x30" * 576), (74.1, 11.75, b"\x38" * 576)] + [lit] * 5
+    rows = _picture_rows(monkeypatch, fade, fade)
+    assert rows["black_frames"]["status"] == "passed"
+    assert rows["blurred_frames"]["status"] == "passed"
+    assert "1 source black frames kept" in rows["black_frames"]["detail"]
+    assert "4 source soft frames kept" in rows["blurred_frames"]["detail"]
+
+    # Without the source to compare, the same frames still fail: the exemption is tied to evidence.
+    blind = _picture_rows(monkeypatch, fade, fade, with_source=False)
+    assert blind["black_frames"]["status"] == "failed"
+    assert blind["blurred_frames"]["status"] == "failed"
+
+
+def test_qa_still_fails_a_dark_or_soft_frame_the_source_does_not_have(monkeypatch):
+    """The exemption only covers frames the source itself is dark or soft in, never a render defect."""
+    dark = (0.1, 0.01, b"\x00" * 576)
+    soft = (100.0, 5.0, b"\x40" * 576)
+    lit = (100.0, 50.0, b"\x40" * 576)
+    # Output frame 2 is black and frame 3 is detail-free; the source is lit at both.
+    out = [lit, lit, dark, soft] + [lit] * 6
+    rows = _picture_rows(monkeypatch, out, [lit] * len(out))
+    assert rows["black_frames"]["status"] == "failed"
+    assert "first at frame 2" in rows["black_frames"]["detail"]
+    assert rows["blurred_frames"]["status"] == "failed"
+    assert "first at frame 3" in rows["blurred_frames"]["detail"]
+
+
 def test_qa_fails_a_still_stretch_that_no_freeze_explains(case):
     from auto_cut_slicing.qa import run_qa
 

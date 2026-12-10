@@ -148,8 +148,8 @@
 | `mute_silence`：静音区间确实无声 | 测量成片该区间的音频电平，阈值 −60 dBFS，不需要 ASR | `passed` / `failed` / `not_run` |
 | `frame_count`：成片帧数与计划一致 | ffprobe 逐帧时间戳，与计划时长×帧率对照 | `passed` / `failed` |
 | `frame_timing`：帧间隔均匀 | 相邻帧时间戳之差与该帧率的名义间隔对照 | `passed` / `failed` |
-| `black_frames`：没有黑场 | 逐帧亮度在 64×36 灰度代理上测量 | `passed` / `failed` |
-| `blurred_frames`：没有糊到不可用的帧 | 拉普拉斯方差，排除黑场后统计 | `passed` / `failed` |
+| `black_frames`：没有黑场 | 逐帧亮度在 64×36 灰度代理上测量；计划放在该处的原片帧本来就暗（淡入、黑场开头）时不计为缺陷，没有原片可对照则按绝对阈值照旧失败 | `passed` / `failed` |
+| `blurred_frames`：没有糊到不可用的帧 | 拉普拉斯方差，排除黑场后统计；原片在同一位置本来就无细节（虚焦开头、暗部淡入）时不计为缺陷，没有原片可对照则按绝对阈值照旧失败 | `passed` / `failed` |
 | `luma_flashes`：没有非计划的亮度突变 | 相邻帧亮度差；计划接缝和定格边界附近不计 | `passed` / `failed` |
 | `still_frames`：静帧只出现在计划的定格区间，或原片本身在同一处就是静止画面（课件页、暂停的录屏） | 逐帧像素签名（32×18 采样）比较，相邻定格区间先合并；其余静帧逐帧对照计划放在该处的原片帧，一致即为原片内容而非卡帧 | `passed` / `failed` |
 | `speech_present`：成片有语音 | 成片反向 ASR | `passed` / `failed` / `not_run` |
