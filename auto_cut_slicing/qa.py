@@ -177,17 +177,27 @@ def _mechanical_picture_checks(rows, output, video, video_asr=None, context=None
                f"({stamps[jumps[0]]}us)" if jumps else "Every frame interval matches the output rate",
                start=stamps[jumps[0]] if jumps else 0)
     if stats:
-        dark = [i for i, row in enumerate(stats) if row[0] < _DARK_LUMA]
+        # A source that is itself dark or soft where the plan puts it (a fade-in from black, an
+        # out-of-focus opening) is what the edit asked for, not a defect the render introduced.
+        # Without the source to compare, both checks still fail closed on their absolute thresholds.
+        source = _source_frames(context, output, stamps, expected_fps)
+        dark_frames = [i for i, row in enumerate(stats) if row[0] < _DARK_LUMA]
+        dark = [i for i in dark_frames if not _source_dark(source, i)]
         _check(rows, "frames", "black_frames",
                "passed" if not dark else "failed", "automatic",
                f"{len(dark)} near-black frames; first at frame {dark[0]}" if dark
-               else "No near-black frames", start=stamps[dark[0]] if dark and dark[0] < len(stamps) else 0)
-        blurred = [i for i, row in enumerate(stats)
-                   if row[1] < _BLUR_VARIANCE and row[0] >= _DARK_LUMA]
+               else "No near-black frames the source does not already have"
+                    + (f" ({len(dark_frames)} source black frames kept)" if dark_frames else ""),
+               start=stamps[dark[0]] if dark and dark[0] < len(stamps) else 0)
+        soft_frames = [i for i, row in enumerate(stats)
+                       if row[1] < _BLUR_VARIANCE and row[0] >= _DARK_LUMA]
+        blurred = [i for i in soft_frames if not _source_soft(source, i)]
         _check(rows, "frames", "blurred_frames",
                "passed" if not blurred else "failed", "automatic",
                f"{len(blurred)} frames without usable detail; first at frame {blurred[0]}" if blurred
-               else "Every frame carries edge detail", start=stamps[blurred[0]] if blurred and blurred[0] < len(stamps) else 0)
+               else "Every frame carries edge detail"
+                    + (f" ({len(soft_frames)} source soft frames kept)" if soft_frames else ""),
+               start=stamps[blurred[0]] if blurred and blurred[0] < len(stamps) else 0)
         flashes = [i for i in range(1, len(stats))
                    if abs(stats[i][0] - stats[i - 1][0]) > _FLASH_LUMA
                    and not _near_planned_change(output, stamps, i)]
@@ -196,7 +206,7 @@ def _mechanical_picture_checks(rows, output, video, video_asr=None, context=None
                f"{len(flashes)} unexplained luma jumps between adjacent frames; first at frame {flashes[0]}"
                if flashes else "No unexplained brightness jumps",
                start=stamps[flashes[0]] if flashes and flashes[0] < len(stamps) else 0)
-        _held_frames(rows, output, stats, stamps, expected_fps, context)
+        _held_frames(rows, output, stats, stamps, expected_fps, context, source)
     if video_asr is not None:
         _check(rows, "speech", "speech_present", "passed", "automatic",
                "Output speech was transcribed (--video-asr); the comparison is in the phrase checks.")
@@ -237,7 +247,7 @@ def _same_frame(first: bytes, second: bytes) -> bool:
 
 
 def _source_frames(context, output, stamps, fps):
-    """For every output frame, the signature of the source frame the plan puts there (None if unknown).
+    """For every output frame, the (luma, variance, signature) of the source frame the plan puts there.
 
     Each segment's source range is decoded once at the output rate, so frame k of a segment lines up
     with output frame target_start + k. Frames under a planned effect or outside any segment stay None.
@@ -245,7 +255,7 @@ def _source_frames(context, output, stamps, fps):
     if context is None:
         return None
     nominal = 1_000_000 / float(fps)
-    signatures = [None] * len(stamps)
+    frames_at = [None] * len(stamps)
     for segment in output["segments"]:
         try:
             frames = _frame_stats(Path(context.source(segment["source_id"])["path"]),
@@ -258,11 +268,23 @@ def _source_frames(context, output, stamps, fps):
             if start <= at < end:
                 k = round((at - start) / nominal)
                 if 0 <= k < len(frames):
-                    signatures[index] = frames[k][2]
-    return signatures
+                    frames_at[index] = frames[k]
+    return frames_at
 
 
-def _held_frames(rows, output, stats, stamps, fps, context=None):
+def _source_dark(source, index) -> bool:
+    """The source frame the plan puts here is itself near-black: a fade-in, not a rendering defect."""
+    frame = source[index] if source and index < len(source) else None
+    return frame is not None and frame[0] < _DARK_LUMA
+
+
+def _source_soft(source, index) -> bool:
+    """The source frame here has no usable detail either, or is dark enough to have none."""
+    frame = source[index] if source and index < len(source) else None
+    return frame is not None and (frame[0] < _DARK_LUMA or frame[1] < _BLUR_VARIANCE)
+
+
+def _held_frames(rows, output, stats, stamps, fps, context=None, source="unset"):
     """Still stretches must be the planned freezes, not a stalled decoder or a wrong trim.
 
     A stretch the source itself holds (a slide, a paused screen recording) is the content, not a stall:
@@ -289,13 +311,14 @@ def _held_frames(rows, output, stats, stamps, fps, context=None):
             planned[-1] = (planned[-1][0], max(planned[-1][1], end_us))
         else:
             planned.append((start_us, end_us))
-    source = _source_frames(context, output, stamps, fps) if stills else None
+    if source == "unset":
+        source = _source_frames(context, output, stamps, fps) if stills else None
 
     def source_held(first, last):
         # Every held output frame shows the source frame the plan puts there: the source held too.
         if source is None or last > len(source):
             return False
-        return all(source[i] is not None and _same_frame(stats[i][2], source[i]) for i in range(first, last))
+        return all(source[i] is not None and _same_frame(stats[i][2], source[i][2]) for i in range(first, last))
 
     unexplained = []
     for first, last in stills:
