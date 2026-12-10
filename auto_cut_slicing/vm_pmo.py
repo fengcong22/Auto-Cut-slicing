@@ -1168,6 +1168,22 @@ def qa_command(input_path, context_path, *, reverse_asr=False):
         return result
 
 
+def _write_cut_evidence(edit_context, engine_path, output_id, paths, video_asr):
+    """Per-seam evidence beside the QA report (``<qa stem>-cuts/``) for a later repair session.
+
+    The engine plan it needs exists only inside QA's temporary directory, so it is written here.
+    Evidence never judges the output: a failure to write it leaves QA's outcome unchanged and no
+    ``cuts.json``, which Taskboard reads as "no seam evidence this round".
+    """
+    from .cut_evidence import build_cut_evidence
+
+    try:
+        build_cut_evidence(edit_context, engine_path, output_id, paths['output_path'], video_asr,
+                           paths['qa_path'])
+    except (SlicingError, OSError, ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
 def _qa_outcome(input_data, context, paths, base, reverse_asr):
     from .qa import run_qa
 
@@ -1207,9 +1223,11 @@ def _qa_outcome(input_data, context, paths, base, reverse_asr):
             _regular_file(video_asr, 'WORD_ALIGNMENT_UNRESOLVED')
         with tempfile.TemporaryDirectory(prefix='.vm-qa-', dir=paths['run_dir']) as temporary:
             engine_path = write_json(Path(temporary) / 'plan.json', engine)
-            report = run_qa(_edit_context(paths, descriptor), paths['intent_path'], engine_path,
+            edit_context = _edit_context(paths, descriptor)
+            report = run_qa(edit_context, paths['intent_path'], engine_path,
                             engine['outputs'][0]['id'], paths['output_path'], video_asr,
                             paths['qa_path'], plan_binding_path=paths['plan_path'])
+            _write_cut_evidence(edit_context, engine_path, engine['outputs'][0]['id'], paths, video_asr)
         return {**base, 'status': 'checked', 'plan_sha256': plan_hash,
                 'qa_sha256': file_sha256(paths['qa_path']), 'overall': report['overall'],
                 'counts': report['counts'], 'reverse_asr': reverse_asr, 'error': None}
