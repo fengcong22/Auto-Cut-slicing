@@ -504,6 +504,53 @@ def test_qa_reverse_asr_transcribes_the_rendered_mp4(v3, monkeypatch):
     assert (v3["run_dir"] / "output.words.json").is_file()
 
 
+def _rendered(v3):
+    analyze(v3)
+    write_intent(v3, intent(v3))
+    plan(v3)
+    rendered = vm_pmo.render_command(v3["input_path"], v3["context_path"], Path(v3["context"]["plan_path"]))
+    assert rendered["status"] == "rendered", rendered["error"]
+    return rendered
+
+
+def test_qa_writes_seam_evidence_beside_the_report(v3):
+    rendered = _rendered(v3)
+    checked = vm_pmo.qa_command(v3["input_path"], v3["context_path"])
+    assert checked["status"] == "checked", checked["error"]
+    qa_path = Path(v3["context"]["qa_path"])
+    folder = qa_path.with_name(qa_path.stem + "-cuts")
+    cuts = read_json(folder / "cuts.json")
+    assert cuts["schema"] == "auto-cut-slicing/cut-evidence"
+    assert cuts["video_sha256"] == rendered["artifacts"][0]["sha256"]
+    # The deletion leaves one join: an out cut and an in cut around it.
+    assert cuts["seams"], cuts
+    for seam in cuts["seams"]:
+        assert seam["problems"] == [], seam
+        for key in ("picture", "source_wave", "output_wave"):
+            name = seam[key]["file"]
+            assert cuts["files_sha256"][name] == file_sha256(folder / name)
+    # Without reverse ASR the heard side is absent, not invented.
+    assert cuts["output_transcript"] is None
+    assert all(seam["heard_near"] is None for seam in cuts["seams"])
+
+
+def test_seam_evidence_failure_leaves_qa_unchanged(v3, monkeypatch):
+    from auto_cut_slicing import cut_evidence
+    from auto_cut_slicing.errors import SlicingError
+
+    _rendered(v3)
+
+    def broken(*args, **kwargs):
+        raise SlicingError("ffmpeg unavailable")
+
+    monkeypatch.setattr(cut_evidence, "build_cut_evidence", broken)
+    checked = vm_pmo.qa_command(v3["input_path"], v3["context_path"])
+    assert checked["status"] == "checked", checked["error"]
+    assert checked["qa_sha256"] == file_sha256(v3["context"]["qa_path"])
+    qa_path = Path(v3["context"]["qa_path"])
+    assert not (qa_path.with_name(qa_path.stem + "-cuts") / "cuts.json").exists()
+
+
 REVIEW = "结尾截到0:04.40"
 # The draft kept 0-3.3 s and 4.0-5.6 s, so 0:04.40 on the draft is 5.1 s in the original.
 DRAFT_MAP = [{"source_start_us": 0, "duration_us": 3_300_000, "target_start_us": 0},
