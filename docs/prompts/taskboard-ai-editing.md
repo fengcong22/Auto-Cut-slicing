@@ -13,7 +13,8 @@
 输入：<run_dir>\input.json
 上下文：<run_dir>\execution-context.json
 意图上下文：<run_dir>\intent-context.json（证据命令的 --context 用它）
-证据清单：<run_dir>\evidence\manifest.json（已由 analyze 生成，含完整转写 transcript-full）
+证据清单：<run_dir>\evidence\manifest.json（已由 analyze 生成；完整转写 transcript-full 很大，
+不要打印整份，用 `evidence transcript --around <时间>` 取窗口）
 
 先阅读（路径相对包仓库）：
 1. AGENTS.md
@@ -33,7 +34,8 @@
 - 只在运行目录内写文件，不修改仓库文件，不运行 render，不上传或回写任何系统。
 - 这是无人值守运行，不能向用户提问。需要用户决定、证据不足或能力不支持时，
   写出 status 为 blocked 的意图文件并说明原因。
-- 时间只能引用 docs/intent-schema.md“时间来源”中的来源。
+- 看图先看 `evidence frames` 生成的 `sheet.png` 拼图（按行从左到右、与返回的 sheet_tiles 对应），
+  只有某一格需要细看时才单独打开那一个帧文件；不要把整份转写或整份证据 JSON 打印到上下文。
 - 结束时输出一段简短报告：每条意见的处理方式、阻断原因、仍需人工复核的项目。
 ```
 

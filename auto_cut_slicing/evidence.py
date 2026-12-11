@@ -19,6 +19,11 @@ from .schema import require_schema
 TOOL_VERSION = "1"
 MANIFEST = "manifest.json"
 _CONTEXT_WORDS = 10
+# A contact sheet costs the reviewing model one image instead of one per frame: separate 960px
+# frames of a 16:9 source spent most of a real AI intent session just looking at pictures.
+_SHEET_COLUMNS = 3
+_SHEET_TILE_WIDTH = 480
+_SHEET_TILE_HEIGHT = 270
 
 
 def manifest_path(context: EditContext) -> Path:
@@ -140,6 +145,28 @@ def transcript_window(context, source_id, evidence_id, start_us, end_us):
                                    {"start_us": start_us, "end_us": end_us}, limitations), payload)
 
 
+def transcript_around(context, source_id, evidence_id, at_us, *, radius_words=20):
+    """The transcript window around one time, sized in words rather than guessed times.
+
+    A real AI session printed the whole 388 KB ``transcript-full.json`` to look up a few words; one
+    such turn cost five minutes. The prompt asks for this window instead."""
+    source = context.source(source_id)
+    alignment = context.alignment(source_id)
+    words = alignment["words"]
+    if not 1 <= radius_words <= 200:
+        raise SlicingError("Transcript radius must be between 1 and 200 words")
+    if not words:
+        raise SlicingError("The source has no ASR words to window")
+    if not 0 <= at_us <= source["duration_us"]:
+        raise SlicingError("Transcript anchor is outside the source")
+    nearest = min(range(len(words)),
+                  key=lambda i: (min(abs(words[i]["start_us"] - at_us), abs(words[i]["end_us"] - at_us)),
+                                 words[i]["start_us"]))
+    first, last = max(0, nearest - radius_words), min(len(words), nearest + radius_words + 1)
+    return transcript_window(context, source_id, evidence_id,
+                             words[first]["start_us"], words[last - 1]["end_us"])
+
+
 def find_phrase(context, source_id, evidence_id, text, *, scope_start_us=0, scope_end_us=None, anchor_us=None):
     _ensure_new(context, evidence_id)
     source = context.source(source_id)
@@ -183,6 +210,41 @@ def _frame_times_cached(context, source_id) -> list[int]:
     return times
 
 
+def _contact_sheet(images: list[Path], target: Path, *, columns=_SHEET_COLUMNS,
+                   width=_SHEET_TILE_WIDTH, height=_SHEET_TILE_HEIGHT):
+    """Compose the selected frames into one grid image, reading order left to right, top to bottom.
+
+    The reviewing model sees one picture instead of one per frame; the tile mapping in the payload
+    tells it which time each tile is. Tiles are scaled down and padded, never cropped."""
+    from .media import find_tool
+
+    columns = min(columns, len(images))
+    rows = (len(images) + columns - 1) // columns
+    if len(images) == 1:
+        subprocess.run(
+            [find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+             "-i", str(images[0]),
+             "-vf", f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2", "-frames:v", "1", str(target)],
+            check=True, capture_output=True,
+        )
+        return {"columns": 1, "rows": 1, "tile_width": width, "tile_height": height}
+    args = [find_tool("ffmpeg"), "-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
+    filters = []
+    for index, image in enumerate(images):
+        args += ["-i", str(image)]
+        filters.append(
+            f"[{index}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=rgb24[v{index}]")
+    layout = "|".join(f"{(index % columns) * width}_{(index // columns) * height}"
+                      for index in range(len(images)))
+    joined = "".join(f"[v{index}]" for index in range(len(images)))
+    filters.append(f"{joined}xstack=inputs={len(images)}:layout={layout}:fill=black[sheet]")
+    args += ["-filter_complex", ";".join(filters), "-map", "[sheet]", "-frames:v", "1", str(target)]
+    subprocess.run(args, check=True, capture_output=True)
+    return {"columns": columns, "rows": rows, "tile_width": width, "tile_height": height}
+
+
 def frames(context, source_id, evidence_id, at_us: list[int], *, neighbors=0, width=960):
     from .media import find_tool
 
@@ -220,11 +282,25 @@ def frames(context, source_id, evidence_id, at_us: list[int], *, neighbors=0, wi
         )
         rows.append({"index": index, "frame_time_us": frame_us, "requested_us": requested,
                      "file": f"{evidence_id}/{image.name}", "sha256": file_sha256(image)})
-    payload = {"source_sha256": source["sha256"], "frames": rows}
-    params = {"at_us": at_us, "neighbors": neighbors, "width": width}
-    limitations = ["Images show decoded frames only; picture content and cleanliness need visual review."]
-    return _register(context, _row(context, evidence_id, "frames", source_id, params, limitations,
-                                   frame_times_us=[row["frame_time_us"] for row in rows]), payload)
+    sheet_file = folder / "sheet.png"
+    sheet = _contact_sheet([folder / Path(row["file"]).name for row in rows], sheet_file)
+    tiles = [{"frame_index": row["index"], "frame_time_us": row["frame_time_us"],
+              "row": position // sheet["columns"], "column": position % sheet["columns"],
+              "file": row["file"]}
+             for position, row in enumerate(rows)]
+    payload = {"source_sha256": source["sha256"], "frames": rows,
+               "sheet": {"file": f"{evidence_id}/{sheet_file.name}", "sha256": file_sha256(sheet_file),
+                         **sheet, "tiles": tiles}}
+    params = {"at_us": at_us, "neighbors": neighbors, "width": width,
+              "sheet_columns": sheet["columns"]}
+    limitations = ["Images show decoded frames only; picture content and cleanliness need visual review.",
+                   "Read the contact sheet in tile order; open one frame file only when a single frame "
+                   "needs a closer look."]
+    result = _register(context, _row(context, evidence_id, "frames", source_id, params, limitations,
+                                     frame_times_us=[row["frame_time_us"] for row in rows]), payload)
+    result["sheet"] = payload["sheet"]["file"]
+    result["sheet_tiles"] = tiles
+    return result
 
 
 def audio_gap(context, source_id, evidence_id, *, after_word=None, at_us=None):

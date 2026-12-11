@@ -248,8 +248,27 @@ def test_evidence_lists_every_candidate_and_never_overwrites(case):
     assert [row["text"] for row in window["sentences"]] == ["我们再看一下这个实验。", "然后我们再看一下结果。"]
     frames = evidence.frames(case["context"], "talk", "fr", [1_000_000], neighbors=1)
     assert frames["evidence"]["frame_times_us"] == [960_000, 1_000_000, 1_040_000]
+    # The three frames also come as one contact sheet, read left to right.
+    assert frames["sheet"] == "fr/sheet.png"
+    assert (case["dir"] / "evidence" / "fr" / "sheet.png").is_file()
+    sheet = read_json(frames["path"])["sheet"]
+    assert (sheet["columns"], sheet["rows"]) == (3, 1)
+    assert [tile["frame_time_us"] for tile in sheet["tiles"]] == [960_000, 1_000_000, 1_040_000]
+    assert [(tile["row"], tile["column"]) for tile in sheet["tiles"]] == [(0, 0), (0, 1), (0, 2)]
     manifest = read_json(case["dir"] / "evidence" / "manifest.json")
     assert [row["evidence_id"] for row in manifest["entries"]] == ["phrase-1", "tw", "fr"]
+
+
+def test_transcript_around_windows_on_word_edges(case):
+    """The AI asks for a time, not a guessed start and end; the window is whole words."""
+    window = read_json(evidence.transcript_around(
+        case["context"], "talk", "tw-around", 3_500_000, radius_words=2)["path"])
+    assert [row["text"] for row in window["words"]] == ["实验", "然后", "我们", "再看一下", "结果"]
+    assert (window["start_us"], window["end_us"]) == (2_100_000, 4_400_000)
+    with pytest.raises(SlicingError, match="radius"):
+        evidence.transcript_around(case["context"], "talk", "tw-radius", 3_500_000, radius_words=0)
+    with pytest.raises(SlicingError, match="outside the source"):
+        evidence.transcript_around(case["context"], "talk", "tw-outside", 60_000_000)
 
 
 def test_cited_evidence_must_exist_and_bind_the_manifest(case):
